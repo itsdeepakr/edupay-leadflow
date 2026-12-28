@@ -4,26 +4,12 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
-const SOURCES = {
-  day: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261125_123040_f513c6f7-07d8-410f-a6de-4545268d7e1f.png",
-  night:
-    "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261125_123132_feb5ca9b-fc48-4930-80a0-a8f2fb824330.png",
-  facade:
-    "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261125_063353_1267b8e6-3e85-4dde-b424-1647f0a4de2e.png",
-  band: "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261125_063406_591aa9e3-ad36-4e74-9aa7-01de368920f9.png",
+const LOCAL_IMAGES = {
+  day: "/images/day-campus.jpg",
+  night: "/images/night-campus.jpg",
+  facade: "/images/facade-campus.jpg",
+  band: "/images/ledge-band.jpg",
 };
-
-const WIDTH_BUCKETS = [1280, 1600, 1920, 2496];
-
-function pickProxyUrl(sourceUrl: string, cssWidth: number, isStreet = false): string {
-  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const target = cssWidth * dpr;
-  let w = WIDTH_BUCKETS.find((b) => b >= target) ?? 2496;
-  if (isStreet && w > 2048) w = 2048;
-  return `https://images.higgs.ai/?default=1&output=webp&url=${encodeURIComponent(
-    sourceUrl
-  )}&q=85&w=${w}`;
-}
 
 // 8 street pieces (A..H) fractions of image width
 const PIECES: Array<{ id: string; u0: number; u1: number; order: number; isOuterLeft?: boolean; isOuterRight?: boolean }> = [
@@ -114,8 +100,7 @@ void main() {
   float u = mirrorCoord(v_uv.x);
   float v = clamp(v_uv.y, 0.0, 1.0);
   vec4 dayCol = texture(u_day, vec2(u, v));
-  float nightShift = 0.0016 * clamp((0.87 - u) / 0.37, 0.0, 1.0);
-  vec4 nightCol = texture(u_night, vec2(clamp(u + nightShift, 0.0, 1.0), v));
+  vec4 nightCol = texture(u_night, vec2(u, v));
   outColor = mix(dayCol, nightCol, u_nightAmount);
 }
 `;
@@ -200,16 +185,7 @@ export function NocheVivaHero({
   } | null>(null);
 
   useEffect(() => {
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    const streetCssW = Math.max(W, H * 1.26 * 1.506);
-    const facadeCssW = Math.max(W, H * 1.5);
-    setUrls({
-      day: pickProxyUrl(SOURCES.day, streetCssW, true),
-      night: pickProxyUrl(SOURCES.night, streetCssW, true),
-      facade: pickProxyUrl(SOURCES.facade, facadeCssW, false),
-      band: pickProxyUrl(SOURCES.band, W, false),
-    });
+    setUrls(LOCAL_IMAGES);
   }, []);
 
   useEffect(() => {
