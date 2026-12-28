@@ -1122,6 +1122,14 @@ export function CommandCenter() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => setAddLeadOpen(true)}
+                        className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#EBC8CE] bg-[#FBF0F2] px-5 text-sm font-semibold text-[#9B1C2E] hover:bg-[#F6DCE0]"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Add Manual Lead
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setActiveSection("institutions")}
                         className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#E8E1D9] bg-[#FFFFFF] px-5 text-sm font-semibold text-[#1E191A] hover:bg-[#FAF8F4]"
                       >
@@ -1131,28 +1139,93 @@ export function CommandCenter() {
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-3">
-                    {SEGMENTS.map((seg) => (
-                      <div
-                        key={seg}
-                        className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card"
-                      >
-                        <SegmentBadge segment={seg} />
-                        <p className="mt-3 text-3xl font-bold text-[#1E191A]">
-                          {segmentCounts[seg]}
-                        </p>
-                        <p className="mt-1 text-xs text-[#6E6366]">
-                          Institutions currently tracked
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setDiscoverOpen(true)}
-                          className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#9B1C2E] hover:underline"
+                    {SEGMENTS.map((seg) => {
+                      const plural =
+                        seg === "Private University" ? "Private Universities" : `${seg}s`;
+                      return (
+                        <div
+                          key={seg}
+                          className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card"
                         >
-                          Scrape more {seg}s
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
+                          <SegmentBadge segment={seg} />
+                          <p className="mt-3 text-3xl font-bold text-[#1E191A]">
+                            {segmentCounts[seg]}
+                          </p>
+                          <p className="mt-1 text-xs text-[#6E6366]">
+                            Institutions currently tracked
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setDiscoverOpen(true)}
+                            className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#9B1C2E] hover:underline"
+                          >
+                            Scrape more {plural}
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Discovered Leads Feed directly inside Discover tab */}
+                  <div className="overflow-hidden rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] shadow-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D9] px-5 py-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#1E191A]">
+                          Discovered &amp; Tracked Leads ({leads.length})
+                        </h3>
+                        <p className="text-xs text-[#6E6366]">
+                          Click any institution to edit fields, advance its stage, or send outreach.
+                        </p>
                       </div>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection("institutions")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#9B1C2E] hover:underline"
+                      >
+                        Full Table &amp; Kanban
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="divide-y divide-[#F0EAE2]">
+                      {leads.length === 0 ? (
+                        <div className="p-8 text-center text-sm text-[#6E6366]">
+                          No leads yet. Click <strong>Open Live Scraper</strong> above to discover
+                          real Bengaluru institutions.
+                        </div>
+                      ) : (
+                        leads.map((lead) => (
+                          <div
+                            key={`disc-${lead.Lead_ID}`}
+                            onClick={() => setSelectedLeadId(lead.Lead_ID)}
+                            className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#FAF8F4]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-[#F4F0E8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6E6366]">
+                                  {lead.Lead_ID}
+                                </span>
+                                <span className="text-sm font-semibold text-[#1E191A]">
+                                  {lead.Institution_Name}
+                                </span>
+                                <SegmentBadge segment={lead.Segment} />
+                                <PriorityBadge priority={lead.Priority} />
+                              </div>
+                              <p className="mt-1 truncate text-xs text-[#6E6366]">
+                                {lead.Bengaluru_Location} · {lead.Contact_Email || "No email yet"}
+                                {lead.Contact_Phone ? ` · ${lead.Contact_Phone}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <StatusPill status={lead.Pipeline_Status} />
+                              <span className="hidden rounded-lg border border-[#EBC8CE] bg-[#FBF0F2] px-2.5 py-1 text-[11px] font-semibold text-[#9B1C2E] sm:inline-flex">
+                                Open &amp; Edit
+                              </span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
