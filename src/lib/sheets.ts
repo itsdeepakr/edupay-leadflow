@@ -192,7 +192,10 @@ export async function updateLeadById(
       },
     });
 
-    return { lead: updated, mode: "google_sheets" };
+    return {
+      lead: updated,
+      mode: "google_sheets",
+    };
   } catch (err) {
     return {
       lead: null,
@@ -201,3 +204,92 @@ export async function updateLeadById(
     };
   }
 }
+
+function normalizeDomain(urlOrDomain?: string): string {
+  if (!urlOrDomain) return "";
+  try {
+    const raw = /^https?:\/\//i.test(urlOrDomain) ? urlOrDomain : `https://${urlOrDomain}`;
+    return new URL(raw).hostname.replace(/^www\./i, "").toLowerCase();
+  } catch {
+    return urlOrDomain.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0].toLowerCase();
+  }
+}
+
+export async function appendLeads(newLeads: Lead[]): Promise<{
+  added: Lead[];
+  skippedDuplicates: number;
+  mode: "google_sheets" | "demo";
+  error?: string;
+}> {
+  if (newLeads.length === 0) {
+    return {
+      added: [],
+      skippedDuplicates: 0,
+      mode: isSheetsConfigured() ? "google_sheets" : "demo",
+    };
+  }
+
+  const existing = await fetchAllLeads();
+  const seenDomains = new Set<string>();
+  let maxNum = 0;
+
+  for (const l of existing.leads) {
+    const dom = normalizeDomain(l.Website || l.Source_URL);
+    if (dom) seenDomains.add(dom);
+    const m = /^ED-(\d+)$/i.exec(l.Lead_ID);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  }
+
+  const toAdd: Lead[] = [];
+  let skippedDuplicates = 0;
+
+  for (const candidate of newLeads) {
+    const dom = normalizeDomain(candidate.Website || candidate.Source_URL);
+    if (dom && seenDomains.has(dom)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    if (dom) seenDomains.add(dom);
+    maxNum += 1;
+    toAdd.push({
+      ...candidate,
+      Lead_ID: `ED-${String(maxNum).padStart(3, "0")}`,
+      Last_Updated: candidate.Last_Updated || todayIsoDate(),
+    });
+  }
+
+  if (toAdd.length === 0) {
+    return { added: [], skippedDuplicates, mode: existing.mode };
+  }
+
+  if (!isSheetsConfigured()) {
+    const store = getDemoLeadsStore();
+    store.unshift(...toAdd);
+    return { added: toAdd, skippedDuplicates, mode: "demo" };
+  }
+
+  try {
+    const sheets = getSheetsClient();
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `'${TAB_NAME}'!A:T`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: {
+        values: toAdd.map(leadToRow),
+      },
+    });
+    return { added: toAdd, skippedDuplicates, mode: "google_sheets" };
+  } catch (err) {
+    // Keep app usable by adding to demo store and surfacing the Sheet error cleanly
+    const store = getDemoLeadsStore();
+    store.unshift(...toAdd);
+    return {
+      added: toAdd,
+      skippedDuplicates,
+      mode: "demo",
+      error: formatSheetsError(err),
+    };
+  }
+}
+

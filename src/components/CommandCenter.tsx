@@ -12,6 +12,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  Radar,
   RefreshCw,
   Search,
   Send,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { AnalyticsTab } from "@/components/AnalyticsTab";
 import { ArchitectureTab } from "@/components/ArchitectureTab";
+import { DiscoverModal } from "@/components/DiscoverModal";
 import {
   EmailTypeBadge,
   PriorityBadge,
@@ -77,6 +79,7 @@ export function CommandCenter() {
   const [viewMode, setViewMode] = useState<ViewMode>("table");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [discoverOpen, setDiscoverOpen] = useState(false);
 
   // Outreach Settings
   const [sendMode, setSendMode] = useState<"demo" | "live">("demo");
@@ -377,6 +380,15 @@ export function CommandCenter() {
                 <Mail className="h-3.5 w-3.5" />
               )}
               {sendMode === "demo" ? "Safe Demo Mode" : "Live Send ON"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDiscoverOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              <Radar className="h-3.5 w-3.5" />
+              Discover / Scrape
             </button>
 
             <button
@@ -1006,6 +1018,20 @@ export function CommandCenter() {
         onClose={() => setSettingsOpen(false)}
         onChangeSendMode={setSendMode}
         onChangeRateLimitMs={setRateLimitMs}
+      />
+
+      {/* Live Website Scraper & Discovery Modal */}
+      <DiscoverModal
+        open={discoverOpen}
+        sheetsMode={stats?.mode === "google_sheets" ? "google_sheets" : "demo"}
+        onClose={() => setDiscoverOpen(false)}
+        onDiscovered={(addedLeads, message) => {
+          if (addedLeads.length > 0) {
+            setLeads((prev) => [...addedLeads, ...prev]);
+          }
+          refreshStatsOnly();
+          pushToast("success", message);
+        }}
       />
 
       {/* Toast Stack */}

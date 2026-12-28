@@ -99,9 +99,10 @@ export function SettingsModal({
             </div>
             {sendMode === "live" && !liveEmailAvailable && (
               <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                No <code>SMTP_*</code> or <code>GMAIL_OAUTH_*</code> env vars detected yet. Live
-                send will return a helpful configuration error until added in{" "}
-                <code>.env.local</code>.
+                SMTP is pre-configured for <strong>itsdeepakraghu@gmail.com</strong> (
+                <code>smtp.gmail.com:587</code>). Add your 16-char{" "}
+                <strong>Gmail App Password</strong> to <code>SMTP_PASS</code> in{" "}
+                <code>.env.local</code> (or Vercel Env Vars) to activate live sending.
               </p>
             )}
           </div>
