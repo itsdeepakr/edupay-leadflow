@@ -13,20 +13,20 @@ import {
 import type { StatsApiResponse } from "@/types/lead";
 
 const STATUS_COLORS: Record<string, string> = {
-  "New Lead": "#94a3b8",
-  "Draft Ready": "#6366f1",
-  "Email Sent": "#0ea5e9",
-  Replied: "#f59e0b",
-  "Demo Scheduled": "#8b5cf6",
-  Negotiation: "#f97316",
-  Won: "#10b981",
-  Lost: "#f43f5e",
+  "New Lead": "#92878A",
+  "Draft Ready": "#C84B5B",
+  "Email Sent": "#9B1C2E",
+  Replied: "#D97706",
+  "Demo Scheduled": "#7D1524",
+  Negotiation: "#B45309",
+  Won: "#047857",
+  Lost: "#1E191A",
 };
 
 export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
   if (!stats) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-10 text-center text-sm text-[#6E6366] shadow-card">
         Loading pipeline analytics…
       </div>
     );
@@ -43,30 +43,32 @@ export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
     <div className="space-y-6">
       {/* Summary Ratio Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6366]">
             Outreach Reply Rate
           </p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{replyRate}%</p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-2 text-3xl font-bold tracking-tight text-[#1E191A]">{replyRate}%</p>
+          <p className="mt-1 text-xs text-[#6E6366]">
             {stats.repliedCount} replied or progressed out of {stats.emailsSent} sent
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6366]">
             Lead → Demo Conversion
           </p>
-          <p className="mt-2 text-3xl font-bold text-indigo-600">{demoConversion}%</p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-2 text-3xl font-bold tracking-tight text-[#9B1C2E]">
+            {demoConversion}%
+          </p>
+          <p className="mt-1 text-xs text-[#6E6366]">
             {stats.demosScheduled} demos scheduled / active negotiations / won
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6366]">
             Direct Decision-Maker Reach
           </p>
-          <p className="mt-2 text-3xl font-bold text-emerald-600">{directRatio}%</p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-2 text-3xl font-bold tracking-tight text-[#047857]">{directRatio}%</p>
+          <p className="mt-1 text-xs text-[#6E6366]">
             {stats.directEmails} Direct vs. {stats.deptEmails} Official Dept emails
           </p>
         </div>
@@ -75,10 +77,10 @@ export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
       {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Segment Bar Chart */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
+        <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card">
           <div className="mb-4">
-            <h3 className="text-base font-semibold text-slate-900">Leads by Segment</h3>
-            <p className="text-xs text-slate-500">
+            <h3 className="text-base font-semibold text-[#1E191A]">Leads by Segment</h3>
+            <p className="text-xs text-[#6E6366]">
               Total institutions vs. High-priority targets across Bengaluru
             </p>
           </div>
@@ -88,30 +90,32 @@ export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
                 data={stats.bySegment}
                 margin={{ top: 8, right: 16, left: -12, bottom: 8 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D9" vertical={false} />
                 <XAxis
                   dataKey="segment"
-                  tick={{ fill: "#475569", fontSize: 12 }}
-                  axisLine={{ stroke: "#e2e8f0" }}
+                  tick={{ fill: "#6E6366", fontSize: 12 }}
+                  axisLine={{ stroke: "#E8E1D9" }}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: "#64748b", fontSize: 12 }}
+                  tick={{ fill: "#92878A", fontSize: 12 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: "10px",
-                    borderColor: "#e2e8f0",
-                    boxShadow: "0 10px 25px -8px rgba(15,23,42,0.12)",
+                    borderRadius: "12px",
+                    borderColor: "#E8E1D9",
+                    backgroundColor: "#FFFEFC",
+                    color: "#1E191A",
+                    boxShadow: "0 10px 25px -8px rgba(30,25,26,0.12)",
                   }}
                 />
-                <Bar dataKey="count" name="Total Leads" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" name="Total Leads" fill="#9B1C2E" radius={[6, 6, 0, 0]} />
                 <Bar
                   dataKey="highPriority"
                   name="High Priority"
-                  fill="#0ea5e9"
+                  fill="#C84B5B"
                   radius={[6, 6, 0, 0]}
                 />
               </BarChart>
@@ -120,13 +124,14 @@ export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
         </div>
 
         {/* Pipeline Status Funnel Chart */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
+        <div className="rounded-2xl border border-[#E8E1D9] bg-[#FFFFFF] p-5 shadow-card">
           <div className="mb-4">
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-semibold text-[#1E191A]">
               Pipeline Conversion Stages
             </h3>
-            <p className="text-xs text-slate-500">
-              Live count per `Pipeline_Status` column from Leads_Pipeline
+            <p className="text-xs text-[#6E6366]">
+              Live count per <code className="font-mono text-[#9B1C2E]">Pipeline_Status</code>{" "}
+              column from Leads_Pipeline
             </p>
           </div>
           <div className="h-72 w-full">
@@ -136,33 +141,35 @@ export function AnalyticsTab({ stats }: { stats: StatsApiResponse | null }) {
                 layout="vertical"
                 margin={{ top: 4, right: 20, left: 20, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D9" horizontal={false} />
                 <XAxis
                   type="number"
                   allowDecimals={false}
-                  tick={{ fill: "#64748b", fontSize: 12 }}
+                  tick={{ fill: "#92878A", fontSize: 12 }}
                   axisLine={false}
                 />
                 <YAxis
                   type="category"
                   dataKey="status"
                   width={108}
-                  tick={{ fill: "#334155", fontSize: 12 }}
+                  tick={{ fill: "#1E191A", fontSize: 12 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: "10px",
-                    borderColor: "#e2e8f0",
-                    boxShadow: "0 10px 25px -8px rgba(15,23,42,0.12)",
+                    borderRadius: "12px",
+                    borderColor: "#E8E1D9",
+                    backgroundColor: "#FFFEFC",
+                    color: "#1E191A",
+                    boxShadow: "0 10px 25px -8px rgba(30,25,26,0.12)",
                   }}
                 />
                 <Bar dataKey="count" name="Leads" radius={[0, 6, 6, 0]}>
                   {stats.byStatus.map((entry) => (
                     <Cell
                       key={entry.status}
-                      fill={STATUS_COLORS[entry.status] || "#6366f1"}
+                      fill={STATUS_COLORS[entry.status] || "#9B1C2E"}
                     />
                   ))}
                 </Bar>

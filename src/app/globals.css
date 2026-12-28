@@ -25,22 +25,26 @@
   --stage: #ebe1d7;
   --ink: #ffffff;
   --band: #0b0b0c;
+  --edupay-canvas: #faf8f4;
+  --edupay-surface: #fffefc;
+  --edupay-border: #e8e1d9;
+  --edupay-crimson: #9b1c2e;
+  --edupay-crimson-hover: #7d1524;
+  --edupay-crimson-soft: #fbf0f2;
+  --edupay-charcoal: #1e191a;
 }
 
 html {
-  background: #0b0b0c;
+  background: #faf8f4;
   overflow-x: clip;
-  scrollbar-width: none;
-}
-
-html::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
+  scrollbar-color: #d8cdc0 transparent;
 }
 
 /* Keep body free of overflow so position: sticky hero works seamlessly */
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #faf8f4;
+  color: #1e191a;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   margin: 0;
@@ -147,7 +151,7 @@ h3 {
   }
 }
 
-/* Dashboard subtle scrollbars */
+/* Dashboard warm parchment scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -156,9 +160,9 @@ h3 {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #d8cdc0;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #c2b4a4;
 }

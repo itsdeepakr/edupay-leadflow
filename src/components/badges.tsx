@@ -2,20 +2,20 @@ import type { EmailType, PipelineStatus, Priority, Segment } from "@/types/lead"
 import { cn } from "@/lib/utils";
 
 export const STATUS_STYLES: Record<PipelineStatus, string> = {
-  "New Lead": "bg-slate-100 text-slate-700 border-slate-200",
-  "Draft Ready": "bg-indigo-50 text-indigo-700 border-indigo-200",
-  "Email Sent": "bg-sky-50 text-sky-700 border-sky-200",
-  Replied: "bg-amber-50 text-amber-800 border-amber-200",
-  "Demo Scheduled": "bg-violet-50 text-violet-700 border-violet-200",
-  Negotiation: "bg-orange-50 text-orange-800 border-orange-200",
-  Won: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  Lost: "bg-rose-50 text-rose-700 border-rose-200",
+  "New Lead": "bg-[#F4F0E8] text-[#594F52] border-[#E8E1D9]",
+  "Draft Ready": "bg-[#FBF0F2] text-[#9B1C2E] border-[#EBC8CE]",
+  "Email Sent": "bg-[#F6F1F1] text-[#6E3B42] border-[#E3D1D3]",
+  Replied: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  "Demo Scheduled": "bg-[#9B1C2E] text-white border-[#7D1524]",
+  Negotiation: "bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]",
+  Won: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
+  Lost: "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]",
 };
 
 export const PRIORITY_STYLES: Record<Priority, string> = {
-  High: "bg-rose-50 text-rose-700 border-rose-200",
-  Medium: "bg-amber-50 text-amber-700 border-amber-200",
-  Low: "bg-slate-100 text-slate-600 border-slate-200",
+  High: "bg-[#FEF2F2] text-[#9B1C2E] border-[#EBC8CE]",
+  Medium: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+  Low: "bg-[#F4F0E8] text-[#6E6366] border-[#E8E1D9]",
 };
 
 export function StatusPill({ status, className }: { status: PipelineStatus; className?: string }) {
@@ -51,8 +51,8 @@ export function EmailTypeBadge({ type }: { type: EmailType }) {
       className={cn(
         "inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium",
         type === "Direct"
-          ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
-          : "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200"
+          ? "bg-[#ECFDF5] text-[#047857] ring-1 ring-inset ring-[#A7F3D0]"
+          : "bg-[#F4F0E8] text-[#6E6366] ring-1 ring-inset ring-[#E8E1D9]"
       )}
     >
       {type}
@@ -63,10 +63,10 @@ export function EmailTypeBadge({ type }: { type: EmailType }) {
 export function SegmentBadge({ segment }: { segment: Segment }) {
   const color =
     segment === "Private University"
-      ? "bg-indigo-50 text-indigo-700"
+      ? "bg-[#FBF0F2] text-[#9B1C2E] ring-1 ring-inset ring-[#EBC8CE]"
       : segment === "College"
-      ? "bg-blue-50 text-blue-700"
-      : "bg-teal-50 text-teal-700";
+      ? "bg-[#F4F0E8] text-[#1E191A] ring-1 ring-inset ring-[#E8E1D9]"
+      : "bg-[#FFFBEB] text-[#92400E] ring-1 ring-inset ring-[#FDE68A]";
   return (
     <span className={cn("inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium", color)}>
       {segment}
