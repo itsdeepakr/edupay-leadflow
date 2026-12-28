@@ -21,6 +21,7 @@ import {
   Menu,
   MoreHorizontal,
   Phone,
+  Plus,
   Radar,
   RefreshCw,
   Search,
@@ -32,9 +33,11 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { AddLeadModal } from "@/components/AddLeadModal";
 import { AnalyticsTab } from "@/components/AnalyticsTab";
 import { ArchitectureTab } from "@/components/ArchitectureTab";
 import { DiscoverModal } from "@/components/DiscoverModal";
+import { GoogleSheetsCard } from "@/components/GoogleSheetsCard";
 import {
   EmailTypeBadge,
   PriorityBadge,
@@ -138,6 +141,7 @@ export function CommandCenter() {
   const [campaignsSubTab, setCampaignsSubTab] = useState<"overview" | "architecture">("overview");
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [addLeadOpen, setAddLeadOpen] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -757,13 +761,10 @@ export function CommandCenter() {
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveSection("analytics");
-                  setAnalyticsSubTab("architecture");
-                }}
+                onClick={() => setActiveSection("settings")}
                 className="font-semibold text-[#92400E] underline underline-offset-2 hover:text-[#78350F]"
               >
-                View Setup & Architecture
+                Connect Google Sheet →
               </button>
             </div>
           </div>
@@ -1260,6 +1261,15 @@ export function CommandCenter() {
                             Kanban
                           </button>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setAddLeadOpen(true)}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#9B1C2E] px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#7D1524]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          New Lead
+                        </button>
                       </div>
                     </div>
 
@@ -1999,6 +2009,13 @@ export function CommandCenter() {
                       </div>
                     </div>
                   </div>
+
+                  <GoogleSheetsCard
+                    leads={leads}
+                    onSynced={async () => {
+                      await fetchData(true);
+                    }}
+                  />
                 </div>
               )}
             </>
@@ -2072,14 +2089,34 @@ export function CommandCenter() {
         onChangeRateLimitMs={setRateLimitMs}
       />
 
+      <AddLeadModal
+        open={addLeadOpen}
+        sheetsMode={stats?.mode === "google_sheets" ? "google_sheets" : "demo"}
+        onClose={() => setAddLeadOpen(false)}
+        onCreated={(lead, mode, error) => {
+          setLeads((prev) => [lead, ...prev]);
+          refreshStatsOnly();
+          pushToast(
+            error ? "info" : "success",
+            error
+              ? `Created ${lead.Lead_ID} locally (${error})`
+              : `Created ${lead.Lead_ID} (${lead.Institution_Name}) → ${
+                  mode === "google_sheets" ? "Google Sheets" : "Demo Store"
+                }.`
+          );
+          setSelectedLeadId(lead.Lead_ID);
+        }}
+      />
+
       {/* Toasts */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-20 right-4 z-50 flex flex-col gap-2 md:bottom-5">
+        <div className="fixed bottom-20 right-4 z-[70] flex max-w-sm flex-col gap-2 md:bottom-5">
           {toasts.map((toast) => (
             <div
               key={toast.id}
+              onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
               className={cn(
-                "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-elevated",
+                "flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-elevated",
                 toast.tone === "success"
                   ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]"
                   : toast.tone === "error"
@@ -2087,7 +2124,11 @@ export function CommandCenter() {
                   : "border-[#EBC8CE] bg-[#FBF0F2] text-[#9B1C2E]"
               )}
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {toast.tone === "error" ? (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              )}
               <span>{toast.message}</span>
             </div>
           ))}

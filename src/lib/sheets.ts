@@ -15,13 +15,62 @@ import {
   type Segment,
 } from "@/types/lead";
 
-const TAB_NAME = process.env.GOOGLE_SHEETS_TAB_NAME || "Leads_Pipeline";
-const SPREADSHEET_ID = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
-const SERVICE_EMAIL = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "").trim();
-const PRIVATE_KEY = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
-
 const LOCAL_DEMO_FILE = path.join(process.cwd(), ".data", "demo-leads.json");
 const TMP_DEMO_FILE = path.join(os.tmpdir(), "edupay-demo-leads.json");
+const ENV_LOCAL_FILE = path.join(process.cwd(), ".env.local");
+
+export interface SheetsEnvConfig {
+  spreadsheetId: string;
+  tabName: string;
+  serviceEmail: string;
+  privateKey: string;
+}
+
+function readEnvLocalOverrides(): Record<string, string> {
+  const map: Record<string, string> = {};
+  try {
+    if (!fs.existsSync(ENV_LOCAL_FILE)) return map;
+    const raw = fs.readFileSync(ENV_LOCAL_FILE, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      let val = trimmed.slice(eq + 1).trim();
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
+        val = val.slice(1, -1);
+      }
+      map[key] = val;
+    }
+  } catch {
+    // Ignore read-only serverless filesystem
+  }
+  return map;
+}
+
+export function extractSpreadsheetId(raw: string): string {
+  const trimmed = (raw || "").trim();
+  const m = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (m) return m[1];
+  return trimmed;
+}
+
+export function getSheetsEnv(): SheetsEnvConfig {
+  const fileEnv = readEnvLocalOverrides();
+  const pick = (key: string, fallback = "") =>
+    ((process.env[key] ?? "").trim() || (fileEnv[key] ?? "").trim() || fallback);
+
+  return {
+    spreadsheetId: extractSpreadsheetId(pick("GOOGLE_SHEETS_SPREADSHEET_ID")),
+    tabName: pick("GOOGLE_SHEETS_TAB_NAME", "Leads_Pipeline"),
+    serviceEmail: pick("GOOGLE_SERVICE_ACCOUNT_EMAIL"),
+    privateKey: pick("GOOGLE_PRIVATE_KEY").replace(/\\n/g, "\n").trim(),
+  };
+}
 
 const globalForDemo = globalThis as unknown as { __edupayLeadFlowMockLeads?: Lead[] };
 
@@ -67,16 +116,20 @@ function getDemoLeadsStore(): Lead[] {
 }
 
 export function isSheetsConfigured(): boolean {
-  return Boolean(SPREADSHEET_ID && SERVICE_EMAIL && PRIVATE_KEY.includes("PRIVATE KEY"));
+  const env = getSheetsEnv();
+  return Boolean(
+    env.spreadsheetId && env.serviceEmail && env.privateKey.includes("PRIVATE KEY")
+  );
 }
 
-function getSheetsClient() {
+function getSheetsClient(override?: SheetsEnvConfig) {
+  const env = override || getSheetsEnv();
   const auth = new google.auth.JWT({
-    email: SERVICE_EMAIL,
-    key: PRIVATE_KEY,
+    email: env.serviceEmail,
+    key: env.privateKey,
     scopes: ["https://www.googleapis.com/auth/spreadsheets"],
   });
-  return google.sheets({ version: "v4", auth });
+  return { sheets: google.sheets({ version: "v4", auth }), env };
 }
 
 function rowToLead(row: string[]): Lead {
@@ -122,37 +175,39 @@ function leadToRow(lead: Lead): string[] {
   return SHEET_COLUMNS.map((col) => String(lead[col] ?? ""));
 }
 
-function formatSheetsError(err: unknown): string {
+function formatSheetsError(err: unknown, env?: SheetsEnvConfig): string {
+  const cfg = env || getSheetsEnv();
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes("429") || msg.toLowerCase().includes("quota")) {
-    return "Google Sheets API quota reached — showing cached demo data. Please wait a minute and click Sync Now.";
+    return "Google Sheets API quota reached — showing cached data. Please wait a minute and click Sync Now.";
   }
-  if (msg.includes("403") || msg.toLowerCase().includes("permission")) {
-    return `Permission denied on Google Sheet. Share it with ${SERVICE_EMAIL} as Editor.`;
+  if (msg.includes("403") || msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("does not have permission")) {
+    return `Permission denied on Google Sheet. Share it with ${cfg.serviceEmail || "your Service Account email"} as Editor.`;
   }
-  if (msg.includes("404")) {
-    return `Spreadsheet or tab '${TAB_NAME}' not found. Check GOOGLE_SHEETS_SPREADSHEET_ID and tab name.`;
+  if (msg.includes("404") || msg.toLowerCase().includes("unable to parse range")) {
+    return `Spreadsheet or tab '${cfg.tabName}' not found. Check Spreadsheet ID and make sure a tab named '${cfg.tabName}' exists.`;
   }
-  return `Google Sheets connection error: ${msg.slice(0, 160)}`;
+  return `Google Sheets connection error: ${msg.slice(0, 180)}`;
 }
 
 export async function fetchAllLeads(): Promise<LeadsApiResponse> {
   const lastSyncedAt = new Date().toISOString();
+  const env = getSheetsEnv();
 
   if (!isSheetsConfigured()) {
     return {
       leads: getDemoLeadsStore().map((l) => ({ ...l })),
       mode: "demo",
-      tabName: TAB_NAME,
+      tabName: env.tabName,
       lastSyncedAt,
     };
   }
 
   try {
-    const sheets = getSheetsClient();
+    const { sheets } = getSheetsClient(env);
     const res = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
-      range: `'${TAB_NAME}'!A2:T1000`,
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A2:T1000`,
     });
     const rows = (res.data.values || []) as string[][];
     const leads = rows
@@ -162,18 +217,18 @@ export async function fetchAllLeads(): Promise<LeadsApiResponse> {
     return {
       leads,
       mode: "google_sheets",
-      spreadsheetId: SPREADSHEET_ID,
-      tabName: TAB_NAME,
+      spreadsheetId: env.spreadsheetId,
+      tabName: env.tabName,
       lastSyncedAt,
     };
   } catch (err) {
     return {
       leads: getDemoLeadsStore().map((l) => ({ ...l })),
       mode: "demo",
-      spreadsheetId: SPREADSHEET_ID,
-      tabName: TAB_NAME,
+      spreadsheetId: env.spreadsheetId,
+      tabName: env.tabName,
       lastSyncedAt,
-      warning: formatSheetsError(err),
+      warning: formatSheetsError(err, env),
     };
   }
 }
@@ -193,7 +248,7 @@ export async function updateLeadById(
 ): Promise<{ lead: Lead | null; mode: "google_sheets" | "demo"; error?: string }> {
   const sanitizedUpdates: Partial<Lead> = {
     ...updates,
-    Lead_ID: leadId, // Never allow mutating primary key
+    Lead_ID: leadId,
     Last_Updated: updates.Last_Updated || todayIsoDate(),
   };
 
@@ -237,25 +292,59 @@ export async function updateLeadById(
     return { lead: updated, mode: "demo" };
   }
 
+  const env = getSheetsEnv();
   try {
-    const sheets = getSheetsClient();
+    const { sheets } = getSheetsClient(env);
     const res = await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
-      range: `'${TAB_NAME}'!A2:T1000`,
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A2:T1000`,
     });
     const rows = (res.data.values || []) as string[][];
     const rowIdx = rows.findIndex((r) => (r[0] || "").toString().trim() === leadId);
     if (rowIdx === -1) {
+      if (fallbackLead && (fallbackLead.Institution_Name || fallbackLead.Contact_Email)) {
+        const upserted: Lead = {
+          Lead_ID: leadId,
+          Institution_Name: fallbackLead.Institution_Name || "Discovered Institution",
+          Segment: fallbackLead.Segment || "K-12 School",
+          Bengaluru_Location: fallbackLead.Bengaluru_Location || "Bengaluru",
+          Website: fallbackLead.Website || "",
+          Decision_Maker: fallbackLead.Decision_Maker || "Administration Team",
+          Role_Title: fallbackLead.Role_Title || "Administration Office",
+          Contact_Email: fallbackLead.Contact_Email || "",
+          Email_Type: fallbackLead.Email_Type || "Official Dept",
+          Contact_Phone: fallbackLead.Contact_Phone || "",
+          Fee_Complexity_Hook: fallbackLead.Fee_Complexity_Hook || "",
+          Psychology_Angle: fallbackLead.Psychology_Angle || "",
+          Email_Subject: fallbackLead.Email_Subject || "",
+          Email_Draft_Body: fallbackLead.Email_Draft_Body || "",
+          Pipeline_Status: fallbackLead.Pipeline_Status || "New Lead",
+          Priority: fallbackLead.Priority || "Medium",
+          Next_Action_Date: fallbackLead.Next_Action_Date || todayIsoDate(),
+          Last_Updated: todayIsoDate(),
+          Demo_Notes: fallbackLead.Demo_Notes || "",
+          Source_URL: fallbackLead.Source_URL || "",
+          ...sanitizedUpdates,
+        };
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: env.spreadsheetId,
+          range: `'${env.tabName}'!A:T`,
+          valueInputOption: "USER_ENTERED",
+          insertDataOption: "INSERT_ROWS",
+          requestBody: { values: [leadToRow(upserted)] },
+        });
+        return { lead: upserted, mode: "google_sheets" };
+      }
       return { lead: null, mode: "google_sheets", error: `Lead '${leadId}' not found in sheet.` };
     }
 
     const existing = rowToLead(rows[rowIdx]);
     const updated: Lead = { ...existing, ...sanitizedUpdates };
-    const sheetRowNumber = rowIdx + 2; // A2 is row 2
+    const sheetRowNumber = rowIdx + 2;
 
     await sheets.spreadsheets.values.update({
-      spreadsheetId: SPREADSHEET_ID,
-      range: `'${TAB_NAME}'!A${sheetRowNumber}:T${sheetRowNumber}`,
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A${sheetRowNumber}:T${sheetRowNumber}`,
       valueInputOption: "USER_ENTERED",
       requestBody: {
         values: [leadToRow(updated)],
@@ -270,8 +359,69 @@ export async function updateLeadById(
     return {
       lead: null,
       mode: "google_sheets",
-      error: formatSheetsError(err),
+      error: formatSheetsError(err, env),
     };
+  }
+}
+
+export async function createLead(input: Partial<Lead>): Promise<{
+  lead: Lead;
+  mode: "google_sheets" | "demo";
+  error?: string;
+}> {
+  const existing = await fetchAllLeads();
+  let maxNum = 0;
+  for (const l of existing.leads) {
+    const m = /^ED-(\d+)$/i.exec(l.Lead_ID);
+    if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+  }
+  const today = todayIsoDate();
+  const lead: Lead = {
+    Lead_ID: `ED-${String(maxNum + 1).padStart(3, "0")}`,
+    Institution_Name: (input.Institution_Name || "").trim() || "New Institution",
+    Segment: input.Segment || "K-12 School",
+    Bengaluru_Location: (input.Bengaluru_Location || "").trim() || "Bengaluru",
+    Website: (input.Website || "").trim(),
+    Decision_Maker: (input.Decision_Maker || "").trim() || "Administration Office",
+    Role_Title: (input.Role_Title || "").trim() || "Principal / Accounts Head",
+    Contact_Email: (input.Contact_Email || "").trim(),
+    Email_Type: input.Email_Type || "Official Dept",
+    Contact_Phone: (input.Contact_Phone || "").trim(),
+    Fee_Complexity_Hook: (input.Fee_Complexity_Hook || "").trim(),
+    Psychology_Angle: (input.Psychology_Angle || "").trim() || "Operational Efficiency",
+    Email_Subject: (input.Email_Subject || "").trim(),
+    Email_Draft_Body: (input.Email_Draft_Body || "").trim(),
+    Pipeline_Status: input.Pipeline_Status || "New Lead",
+    Priority: input.Priority || "Medium",
+    Next_Action_Date: (input.Next_Action_Date || "").trim() || today,
+    Last_Updated: today,
+    Demo_Notes: (input.Demo_Notes || "").trim(),
+    Source_URL: (input.Source_URL || "").trim(),
+  };
+
+  if (!isSheetsConfigured()) {
+    const store = getDemoLeadsStore();
+    store.unshift(lead);
+    persistDemoLeadsToDisk(store);
+    return { lead, mode: "demo" };
+  }
+
+  const env = getSheetsEnv();
+  try {
+    const { sheets } = getSheetsClient(env);
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A:T`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [leadToRow(lead)] },
+    });
+    return { lead, mode: "google_sheets" };
+  } catch (err) {
+    const store = getDemoLeadsStore();
+    store.unshift(lead);
+    persistDemoLeadsToDisk(store);
+    return { lead, mode: "demo", error: formatSheetsError(err, env) };
   }
 }
 
@@ -339,11 +489,12 @@ export async function appendLeads(newLeads: Lead[]): Promise<{
     return { added: toAdd, skippedDuplicates, mode: "demo" };
   }
 
+  const env = getSheetsEnv();
   try {
-    const sheets = getSheetsClient();
+    const { sheets } = getSheetsClient(env);
     await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
-      range: `'${TAB_NAME}'!A:T`,
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A:T`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: {
@@ -352,7 +503,6 @@ export async function appendLeads(newLeads: Lead[]): Promise<{
     });
     return { added: toAdd, skippedDuplicates, mode: "google_sheets" };
   } catch (err) {
-    // Keep app usable by adding to demo store and surfacing the Sheet error cleanly
     const store = getDemoLeadsStore();
     store.unshift(...toAdd);
     persistDemoLeadsToDisk(store);
@@ -360,8 +510,173 @@ export async function appendLeads(newLeads: Lead[]): Promise<{
       added: toAdd,
       skippedDuplicates,
       mode: "demo",
-      error: formatSheetsError(err),
+      error: formatSheetsError(err, env),
     };
   }
 }
+
+export function saveSheetsEnvToFile(input: {
+  spreadsheetId: string;
+  tabName?: string;
+  serviceEmail: string;
+  privateKey?: string;
+}): { savedToDisk: boolean; config: { spreadsheetId: string; tabName: string; serviceEmail: string; hasPrivateKey: boolean } } {
+  const existingEnv = getSheetsEnv();
+  const spreadsheetId = extractSpreadsheetId(input.spreadsheetId);
+  const tabName = (input.tabName || "Leads_Pipeline").trim() || "Leads_Pipeline";
+  const serviceEmail = input.serviceEmail.trim();
+  const rawKey = (input.privateKey || "").trim();
+  const privateKey = rawKey
+    ? rawKey.replace(/\r?\n/g, "\\n")
+    : existingEnv.privateKey.replace(/\r?\n/g, "\\n");
+
+  // Update live process.env immediately
+  process.env.GOOGLE_SHEETS_SPREADSHEET_ID = spreadsheetId;
+  process.env.GOOGLE_SHEETS_TAB_NAME = tabName;
+  process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = serviceEmail;
+  if (privateKey) {
+    process.env.GOOGLE_PRIVATE_KEY = privateKey;
+  }
+
+  let savedToDisk = false;
+  try {
+    let lines: string[] = [];
+    if (fs.existsSync(ENV_LOCAL_FILE)) {
+      lines = fs.readFileSync(ENV_LOCAL_FILE, "utf8").split(/\r?\n/);
+    }
+    const updates: Record<string, string> = {
+      GOOGLE_SHEETS_SPREADSHEET_ID: spreadsheetId,
+      GOOGLE_SHEETS_TAB_NAME: tabName,
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: serviceEmail,
+    };
+    if (privateKey) {
+      updates.GOOGLE_PRIVATE_KEY = `"${privateKey}"`;
+    }
+    const seen = new Set<string>();
+    const nextLines = lines.map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return line;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) return line;
+      const key = trimmed.slice(0, eq).trim();
+      if (key in updates) {
+        seen.add(key);
+        return `${key}=${updates[key]}`;
+      }
+      return line;
+    });
+    for (const [k, v] of Object.entries(updates)) {
+      if (!seen.has(k)) nextLines.push(`${k}=${v}`);
+    }
+    fs.writeFileSync(ENV_LOCAL_FILE, nextLines.join("\n").replace(/\n+$/, "\n"), "utf8");
+    savedToDisk = true;
+  } catch {
+    savedToDisk = false;
+  }
+
+  return {
+    savedToDisk,
+    config: {
+      spreadsheetId,
+      tabName,
+      serviceEmail,
+      hasPrivateKey: Boolean(privateKey.includes("PRIVATE KEY")),
+    },
+  };
+}
+
+export async function testAndSyncSheet(seedIfEmpty = true): Promise<{
+  ok: boolean;
+  message: string;
+  rowCount: number;
+  seededCount: number;
+  spreadsheetTitle?: string;
+  tabName: string;
+}> {
+  const env = getSheetsEnv();
+  if (!isSheetsConfigured()) {
+    return {
+      ok: false,
+      message:
+        "Missing Google Sheets credentials. Provide Spreadsheet ID, Service Account Email, and Private Key (or upload the JSON key file).",
+      rowCount: 0,
+      seededCount: 0,
+      tabName: env.tabName,
+    };
+  }
+
+  try {
+    const { sheets } = getSheetsClient(env);
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId: env.spreadsheetId,
+      fields: "properties.title,sheets.properties.title",
+    });
+    const spreadsheetTitle = meta.data.properties?.title || "Google Sheet";
+    const sheetTitles = (meta.data.sheets || []).map((s) => s.properties?.title || "");
+
+    if (!sheetTitles.includes(env.tabName)) {
+      return {
+        ok: false,
+        message: `Connected to '${spreadsheetTitle}', but tab '${env.tabName}' was not found. Available tabs: ${sheetTitles.join(", ") || "none"}.`,
+        rowCount: 0,
+        seededCount: 0,
+        spreadsheetTitle,
+        tabName: env.tabName,
+      };
+    }
+
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: env.spreadsheetId,
+      range: `'${env.tabName}'!A1:T1000`,
+    });
+    const allRows = (res.data.values || []) as string[][];
+
+    // Auto-create header row A1:T1 if empty
+    let seededCount = 0;
+    if (allRows.length === 0) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: env.spreadsheetId,
+        range: `'${env.tabName}'!A1:T1`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [[...SHEET_COLUMNS]] },
+      });
+    }
+
+    const dataRows = allRows.slice(1).filter((r) => r && r[0] && String(r[0]).trim());
+
+    if (seedIfEmpty && dataRows.length === 0) {
+      const demoLeads = getDemoLeadsStore();
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: env.spreadsheetId,
+        range: `'${env.tabName}'!A:T`,
+        valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
+        requestBody: { values: demoLeads.map(leadToRow) },
+      });
+      seededCount = demoLeads.length;
+    }
+
+    const finalCount = dataRows.length + seededCount;
+    return {
+      ok: true,
+      message:
+        seededCount > 0
+          ? `Connected to '${spreadsheetTitle}' (${env.tabName}) and synced ${seededCount} lead(s) + 20-column headers!`
+          : `Connected to '${spreadsheetTitle}' (${env.tabName}) — ${finalCount} live lead row(s) found.`,
+      rowCount: finalCount,
+      seededCount,
+      spreadsheetTitle,
+      tabName: env.tabName,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: formatSheetsError(err, env),
+      rowCount: 0,
+      seededCount: 0,
+      tabName: env.tabName,
+    };
+  }
+}
+
 
