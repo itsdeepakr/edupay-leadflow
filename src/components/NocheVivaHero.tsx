@@ -689,6 +689,9 @@ export function NocheVivaHero({
           </div>
         )}
 
+        {/* Subtle top scrim for crisp nav contrast over day/night sky */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-[4] h-28 bg-gradient-to-b from-black/55 via-black/20 to-transparent" />
+
         {/* Top Navigation Bar */}
         <nav
           className="nv-nav nv-nav-bar absolute left-0 right-0 top-0 z-[5] flex items-center justify-between text-white transition-opacity duration-700"
@@ -721,7 +724,10 @@ export function NocheVivaHero({
             </div>
 
             <div className="nv-nav-group">
-              <Link href="/login" className="nv-nav-link hover:opacity-75">
+              <Link
+                href="/login"
+                className="nv-nav-link hidden hover:opacity-75 sm:inline-flex"
+              >
                 bengaluru
               </Link>
               <Link
