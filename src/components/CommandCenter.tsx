@@ -320,6 +320,7 @@ export function CommandCenter() {
   const handlePatchLead = useCallback(
     async (leadId: string, updates: Partial<Lead>, toastMsg?: string) => {
       const prevLeads = leads;
+      const currentLead = leads.find((l) => l.Lead_ID === leadId);
       setLeads((curr) =>
         curr.map((l) =>
           l.Lead_ID === leadId
@@ -332,7 +333,7 @@ export function CommandCenter() {
         const res = await fetch(`/api/leads/${encodeURIComponent(leadId)}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(updates),
+          body: JSON.stringify({ ...updates, _leadSnapshot: currentLead }),
         });
         const data = (await res.json()) as { lead?: Lead; error?: string };
         if (!res.ok || !data.lead) {
@@ -361,6 +362,7 @@ export function CommandCenter() {
             subject,
             body,
             mode: sendMode,
+            leadSnapshot: lead,
           }),
         });
         const data = (await res.json()) as {

@@ -1,3 +1,6 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { google } from "googleapis";
 import { MOCK_LEADS } from "@/lib/mock-leads";
 import { todayIsoDate } from "@/lib/utils";
@@ -17,11 +20,48 @@ const SPREADSHEET_ID = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
 const SERVICE_EMAIL = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "").trim();
 const PRIVATE_KEY = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
 
+const LOCAL_DEMO_FILE = path.join(process.cwd(), ".data", "demo-leads.json");
+const TMP_DEMO_FILE = path.join(os.tmpdir(), "edupay-demo-leads.json");
+
 const globalForDemo = globalThis as unknown as { __edupayLeadFlowMockLeads?: Lead[] };
+
+function readDemoLeadsFromDisk(): Lead[] | null {
+  for (const filePath of [LOCAL_DEMO_FILE, TMP_DEMO_FILE]) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, "utf8");
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as Lead[];
+        }
+      }
+    } catch {
+      // Ignore unreadable path and try next
+    }
+  }
+  return null;
+}
+
+function persistDemoLeadsToDisk(leads: Lead[]): void {
+  const payload = JSON.stringify(leads, null, 2);
+  try {
+    fs.mkdirSync(path.dirname(LOCAL_DEMO_FILE), { recursive: true });
+    fs.writeFileSync(LOCAL_DEMO_FILE, payload, "utf8");
+    return;
+  } catch {
+    // Read-only filesystem (e.g. serverless), fall back to /tmp
+  }
+  try {
+    fs.writeFileSync(TMP_DEMO_FILE, payload, "utf8");
+  } catch {
+    // Ignore if ephemeral storage is unavailable
+  }
+}
 
 function getDemoLeadsStore(): Lead[] {
   if (!globalForDemo.__edupayLeadFlowMockLeads) {
-    globalForDemo.__edupayLeadFlowMockLeads = MOCK_LEADS.map((l) => ({ ...l }));
+    globalForDemo.__edupayLeadFlowMockLeads =
+      readDemoLeadsFromDisk() || MOCK_LEADS.map((l) => ({ ...l }));
   }
   return globalForDemo.__edupayLeadFlowMockLeads;
 }
@@ -148,7 +188,8 @@ export async function fetchLeadById(
 
 export async function updateLeadById(
   leadId: string,
-  updates: Partial<Lead>
+  updates: Partial<Lead>,
+  fallbackLead?: Partial<Lead>
 ): Promise<{ lead: Lead | null; mode: "google_sheets" | "demo"; error?: string }> {
   const sanitizedUpdates: Partial<Lead> = {
     ...updates,
@@ -160,10 +201,39 @@ export async function updateLeadById(
     const store = getDemoLeadsStore();
     const idx = store.findIndex((l) => l.Lead_ID === leadId);
     if (idx === -1) {
+      if (fallbackLead && (fallbackLead.Institution_Name || fallbackLead.Contact_Email)) {
+        const upserted: Lead = {
+          Lead_ID: leadId,
+          Institution_Name: fallbackLead.Institution_Name || "Discovered Institution",
+          Segment: fallbackLead.Segment || "K-12 School",
+          Bengaluru_Location: fallbackLead.Bengaluru_Location || "Bengaluru",
+          Website: fallbackLead.Website || "",
+          Decision_Maker: fallbackLead.Decision_Maker || "Administration Team",
+          Role_Title: fallbackLead.Role_Title || "Administration Office",
+          Contact_Email: fallbackLead.Contact_Email || "",
+          Email_Type: fallbackLead.Email_Type || "Official Dept",
+          Contact_Phone: fallbackLead.Contact_Phone || "",
+          Fee_Complexity_Hook: fallbackLead.Fee_Complexity_Hook || "",
+          Psychology_Angle: fallbackLead.Psychology_Angle || "",
+          Email_Subject: fallbackLead.Email_Subject || "",
+          Email_Draft_Body: fallbackLead.Email_Draft_Body || "",
+          Pipeline_Status: fallbackLead.Pipeline_Status || "New Lead",
+          Priority: fallbackLead.Priority || "Medium",
+          Next_Action_Date: fallbackLead.Next_Action_Date || todayIsoDate(),
+          Last_Updated: todayIsoDate(),
+          Demo_Notes: fallbackLead.Demo_Notes || "",
+          Source_URL: fallbackLead.Source_URL || "",
+          ...sanitizedUpdates,
+        };
+        store.unshift(upserted);
+        persistDemoLeadsToDisk(store);
+        return { lead: upserted, mode: "demo" };
+      }
       return { lead: null, mode: "demo", error: `Lead '${leadId}' not found.` };
     }
     const updated: Lead = { ...store[idx], ...sanitizedUpdates };
     store[idx] = updated;
+    persistDemoLeadsToDisk(store);
     return { lead: updated, mode: "demo" };
   }
 
@@ -265,6 +335,7 @@ export async function appendLeads(newLeads: Lead[]): Promise<{
   if (!isSheetsConfigured()) {
     const store = getDemoLeadsStore();
     store.unshift(...toAdd);
+    persistDemoLeadsToDisk(store);
     return { added: toAdd, skippedDuplicates, mode: "demo" };
   }
 
@@ -284,6 +355,7 @@ export async function appendLeads(newLeads: Lead[]): Promise<{
     // Keep app usable by adding to demo store and surfacing the Sheet error cleanly
     const store = getDemoLeadsStore();
     store.unshift(...toAdd);
+    persistDemoLeadsToDisk(store);
     return {
       added: toAdd,
       skippedDuplicates,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendLiveEmail } from "@/lib/mailer";
 import { fetchLeadById, updateLeadById } from "@/lib/sheets";
 import { buildGmailComposeUrl, buildMailtoUrl, todayIsoDate } from "@/lib/utils";
+import type { Lead } from "@/types/lead";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
       subject?: string;
       body?: string;
       mode?: "live" | "demo";
+      leadSnapshot?: Partial<Lead>;
     };
 
     const leadId = (body.leadId || "").trim();
@@ -21,6 +23,7 @@ export async function POST(req: NextRequest) {
     const subject = (body.subject || "").trim();
     const messageBody = (body.body || "").trim();
     const sendMode = body.mode === "live" ? "live" : "demo";
+    const snapshot = body.leadSnapshot;
 
     if (!leadId || !to || !subject || !messageBody) {
       return NextResponse.json(
@@ -30,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const existing = await fetchLeadById(leadId);
-    if (!existing.lead) {
+    if (!existing.lead && !snapshot) {
       return NextResponse.json({ error: `Lead '${leadId}' not found.` }, { status: 404 });
     }
 
@@ -38,12 +41,16 @@ export async function POST(req: NextRequest) {
 
     // Safe Demo / Gmail Compose Mode (never sends real external email)
     if (sendMode === "demo") {
-      const updated = await updateLeadById(leadId, {
-        Email_Subject: subject,
-        Email_Draft_Body: messageBody,
-        Pipeline_Status: "Email Sent",
-        Last_Updated: today,
-      });
+      const updated = await updateLeadById(
+        leadId,
+        {
+          Email_Subject: subject,
+          Email_Draft_Body: messageBody,
+          Pipeline_Status: "Email Sent",
+          Last_Updated: today,
+        },
+        snapshot
+      );
 
       return NextResponse.json({
         success: true,
@@ -57,12 +64,16 @@ export async function POST(req: NextRequest) {
 
     // Live Send Mode (SMTP / Gmail API)
     const sent = await sendLiveEmail({ to, subject, body: messageBody });
-    const updated = await updateLeadById(leadId, {
-      Email_Subject: subject,
-      Email_Draft_Body: messageBody,
-      Pipeline_Status: "Email Sent",
-      Last_Updated: today,
-    });
+    const updated = await updateLeadById(
+      leadId,
+      {
+        Email_Subject: subject,
+        Email_Draft_Body: messageBody,
+        Pipeline_Status: "Email Sent",
+        Last_Updated: today,
+      },
+      snapshot
+    );
 
     return NextResponse.json({
       success: true,

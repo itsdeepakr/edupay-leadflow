@@ -22,14 +22,15 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  let updates: Partial<Lead>;
+  let updates: Partial<Lead> & { _leadSnapshot?: Partial<Lead> };
   try {
-    updates = (await req.json()) as Partial<Lead>;
+    updates = (await req.json()) as Partial<Lead> & { _leadSnapshot?: Partial<Lead> };
   } catch {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const result = await updateLeadById(id, updates);
+  const { _leadSnapshot, ...cleanUpdates } = updates;
+  const result = await updateLeadById(id, cleanUpdates, _leadSnapshot);
   if (!result.lead) {
     const status = result.error?.includes("not found") ? 404 : 502;
     return NextResponse.json(
